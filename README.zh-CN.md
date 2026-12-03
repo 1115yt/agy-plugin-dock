@@ -31,7 +31,7 @@
 
 ## 环境要求与版本兼容
 
-- **已验证版本**：Google Antigravity `v2.34.0`（Windows 实测通过；macOS / Linux 已提供安装脚本，理论兼容但未实测）
+- **已验证版本**：Google Antigravity `v2.34.0` – `v2.37.0`（Windows 实测通过；macOS / Linux 已提供安装脚本，理论兼容但未实测）
 - **运行环境**：Node.js 20+
 - **CDP 端口**：Google Antigravity 需开启本地 CDP 调试端口（`DevToolsActivePort`；若你已在使用 `agy-capsule` 等同类插件则已就绪，无需额外配置）
 - **关于客户端更新**：本插件不修改 `app.asar`，常规小版本更新通常不会失效；但若 Antigravity 后续大版本改动了顶栏三点菜单结构、右侧面板标签栏（`toggle-aux-sidebar` / `side-panel-new-tab-button`）或本地 CDP 调试策略，可能需要跟进适配。

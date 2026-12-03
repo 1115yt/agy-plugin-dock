@@ -31,7 +31,7 @@ A lightweight, zero-dependency plugin for **Google Antigravity** that surfaces U
 
 ## Requirements & Compatibility
 
-- **Verified Version**: Google Antigravity `v2.34.0` (tested on Windows; macOS / Linux install scripts included, untested).
+- **Verified Versions**: Google Antigravity `v2.34.0` – `v2.37.0` (tested on Windows; macOS / Linux install scripts included, untested).
 - **Runtime**: Node.js 20+.
 - **CDP Endpoint**: Requires Antigravity's local CDP port (`DevToolsActivePort`). If you already run `agy-capsule` or similar CDP plugins, no extra setup is needed.
 - **Client Updates**: Because this plugin does not patch `app.asar`, routine minor Antigravity updates should not break it. Major UI changes to the header menu, right-pane tab bar (`toggle-aux-sidebar` / `side-panel-new-tab-button`), or local CDP debugging policy may require an update.
