@@ -43,19 +43,31 @@ function hasVerticalThreeDotsIcon(btn) {
 
 function findHeaderMoreButtons() {
   const results = [];
-  const excluded = '.agy-composer-footer, [data-side-panel-composer], [data-agy-plugin-dock-host], [role="menu"], [role="dialog"]';
+  const excluded = '.agy-composer-footer, [data-side-panel-composer], [data-agy-plugin-dock-host], [role="menu"], [role="dialog"], [data-testid="app-logo-menu-trigger"]';
+  const headerRef = [
+    document.querySelector('button[data-testid="toggle-aux-sidebar"]'),
+    document.querySelector('button[data-testid="toggle-overview-panel"]'),
+    document.querySelector('[data-testid="side-panel-new-tab-button"]'),
+  ].find(el => el && isVisibleElement(el));
+  const headerRect = headerRef ? headerRef.getBoundingClientRect() : null;
+  const newTabBtn = document.querySelector('[data-testid="side-panel-new-tab-button"]');
+  const sideTabBarBottom = newTabBtn && isVisibleElement(newTabBtn) ? newTabBtn.getBoundingClientRect().bottom : null;
+
   const buttons = document.querySelectorAll('button');
   for (const btn of buttons) {
     if (btn.closest(excluded)) continue;
     if (!isVisibleElement(btn)) continue;
     const r = btn.getBoundingClientRect();
     if (r.top < 0 || r.top > 72 || r.width > 48 || r.height > 48) continue;
+    if (sideTabBarBottom !== null && r.top >= sideTabBarBottom - 2) continue;
+    if (headerRect && Math.abs(r.top - headerRect.top) > 14) continue;
 
     const label = [
       btn.getAttribute('aria-label'),
       btn.getAttribute('title'),
       btn.getAttribute('data-testid'),
     ].filter(Boolean).join(' ');
+    if (/app-logo|title-menu/i.test(label)) continue;
     const isMenuTrigger = btn.getAttribute('aria-haspopup') === 'menu';
     const isMoreLabel = /more|更多|menu|actions|options/i.test(label);
     const isThreeDots = hasVerticalThreeDotsIcon(btn);
@@ -67,6 +79,10 @@ function findHeaderMoreButtons() {
         results.push({ button: btn, container: parent, rect: r });
       }
     }
+  }
+  if (results.length > 1) {
+    const minTop = Math.min(...results.map(item => item.rect.top));
+    return results.filter(item => item.rect.top <= minTop + 10);
   }
   return results;
 }
@@ -94,10 +110,13 @@ function countAllSidePanelTabs() {
 }
 
 function isAuxSidebarOpen(moreBtn) {
+  const { btn: toggleBtn } = findSidebarToggleButton(moreBtn);
+  const expanded = toggleBtn?.getAttribute('aria-expanded');
+  if (expanded === 'true') return true;
+  if (expanded === 'false') return false;
   const newTabBtn = document.querySelector('[data-testid="side-panel-new-tab-button"]');
   if (newTabBtn && isVisibleElement(newTabBtn)) return true;
   if (findVisibleSidecarFrame()) return true;
-  const { btn: toggleBtn } = findSidebarToggleButton(moreBtn);
   if (toggleBtn && moreBtn && isVisibleElement(toggleBtn) && isVisibleElement(moreBtn)) {
     const tr = toggleBtn.getBoundingClientRect();
     const mr = moreBtn.getBoundingClientRect();
@@ -154,6 +173,11 @@ function detectActivePluginTitles(plugins) {
   }
   if (active.size > 0) return active;
 
+  const pluginNameCounts = new Map();
+  for (const p of plugins) {
+    const pn = (p.pluginName || '').toLowerCase();
+    if (pn) pluginNameCounts.set(pn, (pluginNameCounts.get(pn) || 0) + 1);
+  }
   const frames = document.querySelectorAll('iframe');
   for (const frame of frames) {
     if (!isVisibleElement(frame)) continue;
@@ -164,12 +188,17 @@ function detectActivePluginTitles(plugins) {
       frame.getAttribute('data-sidecar-id'),
     ].filter(Boolean).join(' ').toLowerCase();
     for (const p of plugins) {
+      const idLower = p.id.toLowerCase();
+      const slugLower = idLower.replace('/', '--');
       const scName = p.id.split('/').pop()?.toLowerCase() || '';
+      const pnLower = (p.pluginName || '').toLowerCase();
+      const uniquePluginName = Boolean(pnLower) && pluginNameCounts.get(pnLower) === 1;
       if (
-        hay.includes(p.id.toLowerCase()) ||
+        hay.includes(idLower) ||
+        hay.includes(slugLower) ||
         hay.includes(p.title.toLowerCase()) ||
-        (p.pluginName && hay.includes(p.pluginName.toLowerCase())) ||
-        (scName && hay.includes(scName))
+        (scName && hay.includes(scName)) ||
+        (uniquePluginName && hay.includes(pnLower))
       ) {
         active.add(p.id);
       }
@@ -190,6 +219,7 @@ function findVisibleSidecarFrame() {
 }
 
 function isWindowControlButton(btn) {
+  if (btn.getAttribute('data-testid') === 'toggle-aux-sidebar') return false;
   const meta = [
     btn.getAttribute('aria-label'),
     btn.getAttribute('title'),
@@ -197,8 +227,6 @@ function isWindowControlButton(btn) {
     btn.className,
   ].filter(Boolean).join(' ');
   if (/window|minimize|maximize|restore|close|quit|exit|最小化|最大化|还原|关闭|退出|window-control/i.test(meta)) return true;
-  const r = btn.getBoundingClientRect();
-  if (r.top < 28) return true;
   return false;
 }
 
@@ -1038,12 +1066,20 @@ export function createComposerOriginResolver(productRoots = [], env = process.en
       let hub;
       try { hub = JSON.parse(readFileSync(join(root, 'daemon', `hub_${match[2]}.json`), 'utf8')); }
       catch { continue; }
-      if (hub?.httpPort !== +match[2] || !Number.isInteger(hub.httpsPort) || hub.httpsPort < 1 || hub.httpsPort > 65535) continue;
-      const origin = new URL(`https://127.0.0.1:${hub.httpsPort}`).origin;
-      if (!session || session.address !== address || session.token !== token || session.origin !== origin || session.pid !== hub.pid) {
-        session = { address, token, origin, pid: hub.pid, verified: false, retryAt: 0, delay: 4000 };
+      if (hub?.httpPort !== +match[2]) continue;
+      const origins = new Set([
+        new URL(`http://127.0.0.1:${hub.httpPort}`).origin,
+        new URL(`http://localhost:${hub.httpPort}`).origin,
+      ]);
+      if (Number.isInteger(hub.httpsPort) && hub.httpsPort >= 1 && hub.httpsPort <= 65535) {
+        origins.add(new URL(`https://127.0.0.1:${hub.httpsPort}`).origin);
+        origins.add(new URL(`https://localhost:${hub.httpsPort}`).origin);
       }
-      if (session.verified) return origin;
+      const originKey = [...origins].join(',');
+      if (!session || session.address !== address || session.token !== token || session.originKey !== originKey || session.pid !== hub.pid) {
+        session = { address, token, originKey, origins, pid: hub.pid, verified: false, retryAt: 0, delay: 4000 };
+      }
+      if (session.verified) return session.origins;
       if (now() < session.retryAt) return null;
       try {
         const res = await fetch(`http://${match[1]}:${match[2]}/exa.language_server_pb.LanguageServerService/GetAllPlugins`, {
@@ -1054,7 +1090,7 @@ export function createComposerOriginResolver(productRoots = [], env = process.en
           signal: AbortSignal.timeout(3000),
         });
         await res.body?.cancel();
-        if (res.ok) { session.verified = true; return origin; }
+        if (res.ok) { session.verified = true; return session.origins; }
       } catch {}
       session.retryAt = now() + session.delay;
       session.delay = Math.min(60_000, session.delay * 2);
@@ -1159,17 +1195,17 @@ export function startDockInjector(getPayload, options = {}) {
       const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000), redirect: 'error' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const targets = await res.json();
-      const origin = await composerOrigin();
+      const origins = await composerOrigin();
       const wsOrigin = new URL(`ws://127.0.0.1:${Number(port)}`).origin;
       cachedPages = targets.filter(t => {
-        if (!origin || t?.type !== 'page' || typeof t.id !== 'string' || !t.id || !URL.canParse(t.url) || new URL(t.url).origin !== origin || !URL.canParse(t.webSocketDebuggerUrl)) return false;
+        if (!origins || t?.type !== 'page' || typeof t.id !== 'string' || !t.id || !URL.canParse(t.url) || !origins.has(new URL(t.url).origin) || !URL.canParse(t.webSocketDebuggerUrl)) return false;
         const ws = new URL(t.webSocketDebuggerUrl);
         return ws.origin === wsOrigin && ws.pathname === `/devtools/page/${t.id}` && !ws.username && !ws.password && !ws.search && !ws.hash;
       });
       lastListAt = now();
-      discovery = origin ? 'ok' : 'unverified';
+      discovery = origins ? 'ok' : 'unverified';
       const ids = new Set(cachedPages.map(t => t.id));
-      for (const [id, entry] of sockets) if (!ids.has(id) || entry.origin !== origin) retire(entry, id);
+      for (const [id, entry] of sockets) if (!ids.has(id) || !origins?.has(entry.origin)) retire(entry, id);
       return cachedPages;
     } catch (err) {
       discovery = 'unreachable';

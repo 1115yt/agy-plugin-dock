@@ -10,9 +10,13 @@ const BUILTIN_ZH_DESCRIPTIONS = {
   'agy-dart': '上下文压缩、KV 缓存保护与本地代码检索加速',
   swarm: '多智能体协作看板与任务调度视图',
   'agy-plugin-dock': '将三点菜单里的 UI 插件固定到顶栏',
+  'scientific-literature/curated_dataset_viewer': '科研数据集查看器：表格化浏览论文提取的实验数据与溯源引文，支持导出 CSV/Excel',
+  'scientific-literature/citations_viewer': '文献引用核查器：核验参考文献元数据、论点事实一致性与 PDF 原文证据高亮',
 };
 
-function resolveLocalizedDescription(pluginName, pluginDirName, rawDescription) {
+function resolveLocalizedDescription(pluginName, pluginDirName, rawDescription, id = '') {
+  const idKey = String(id || '').trim().toLowerCase();
+  if (idKey && BUILTIN_ZH_DESCRIPTIONS[idKey]) return BUILTIN_ZH_DESCRIPTIONS[idKey];
   const key = String(pluginName || pluginDirName || '').trim().toLowerCase();
   if (BUILTIN_ZH_DESCRIPTIONS[key]) return BUILTIN_ZH_DESCRIPTIONS[key];
   const dirKey = String(pluginDirName || '').trim().toLowerCase();
@@ -220,7 +224,7 @@ export function discoverUiPluginsSync(options = {}) {
           pluginDirName,
           pluginName,
           title,
-          description: resolveLocalizedDescription(pluginName, pluginDirName, scJson.description || pluginJson.description || ''),
+          description: resolveLocalizedDescription(pluginName, pluginDirName, scJson.description || pluginJson.description || '', id),
           viewPath: auxView.path || '/',
           iconDataUri,
           source,
